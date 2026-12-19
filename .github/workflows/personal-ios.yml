@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 90
 
     steps:
@@ -21,7 +21,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Select Xcode 27.1 or newer
+      - name: Select Xcode 26 or newer
         run: |
           pick=$(for x in /Applications/Xcode*.app; do
             v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
@@ -29,8 +29,8 @@ jobs:
           done | sort -V | tail -1)
           v=${pick%% *}
           x=${pick#* }
-          if [ -z "$pick" ] || [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" != 27.1 ]; then
-            echo "Newest available Xcode is '${v:-none}'. Xcode 27.1 or newer is required."
+          if [ -z "$pick" ] || [ "$(printf '%s\n26.0\n' "$v" | sort -V | head -1)" != 26.0 ]; then
+            echo "Newest available Xcode is '${v:-none}'. Xcode 26 or newer is required."
             exit 1
           fi
           sudo xcode-select -s "$x/Contents/Developer"
