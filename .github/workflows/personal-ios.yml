@@ -1,0 +1,79 @@
+name: Personal iOS Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 27.1 or newer
+        run: |
+          pick=$(for x in /Applications/Xcode*.app; do
+            v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+              "$x/Contents/Info.plist" 2>/dev/null) && echo "$v $x"
+          done | sort -V | tail -1)
+          v=${pick%% *}
+          x=${pick#* }
+          if [ -z "$pick" ] || [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" != 27.1 ]; then
+            echo "Newest available Xcode is '${v:-none}'. Xcode 27.1 or newer is required."
+            exit 1
+          fi
+          sudo xcode-select -s "$x/Contents/Developer"
+          xcodebuild -version
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+          channel: stable
+          cache: true
+
+      - name: Configure private-by-default personal build
+        run: |
+          cp tool/ci/personal.env .env
+          cp tool/ci/firebase_options_personal.dart lib/firebase_options.dart
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Install optional FlutterFire build helper
+        run: dart pub global activate flutterfire_cli 1.4.0
+
+      - name: Analyze source
+        run: flutter analyze --no-pub
+
+      - name: Build unsigned iPhone app
+        run: flutter build ios --release --no-codesign --dart-define-from-file=.env
+
+      - name: Remove Watch companion from sideload build
+        run: rm -rf "build/ios/iphoneos/Runner.app/Watch"
+
+      - name: Package unsigned IPA
+        run: |
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          cp -R Runner.app Payload/Runner.app
+          zip -qr -y "$GITHUB_WORKSPACE/personal-fitness-unsigned.ipa" Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-fitness-ipa
+          path: personal-fitness-unsigned.ipa
+          retention-days: 14
+          if-no-files-found: error
